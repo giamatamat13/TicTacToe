@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+    <meta charset="UTF-8">
+    <title>איקס עיגול</title>
+    <style>
+        body {
+            font-family: "Segoe UI", Arial, sans-serif;
+            text-align: center;
+            background: linear-gradient(145deg, #f0f4f8, #d9e2ec);
+            direction: rtl;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            margin-top: 30px;
+            margin-bottom: 10px;
+            font-size: 2em;
+            color: #333;
+        }
+        #gameBoard {
+            display: grid;
+            grid-template-columns: repeat(3, 80px);
+            grid-template-rows: repeat(3, 80px);
+            gap: 5px;
+            justify-content: center;
+            margin: 30px auto;
+            width: max-content;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 0 15px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        .cell {
+            width: 80px; height: 80px;
+            background: #e6ecf0;
+            font-size: 2.5em;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px #aaa;
+            user-select: none;
+            transition: background 0.2s, transform 0.2s;
+        }
+        .cell:hover {
+            background: #d9e2ec;
+            transform: scale(1.05);
+        }
+        .cell.winner {
+            background: #90ee90;
+            color: #222;
+        }
+        #status {ש
+            margin: 20px;
+            font-size: 1.2em;
+            background-color: #f9fafb;
+            border-radius: 10px;
+            min-height: 40px;
+            padding: 10px;
+            display: inline-block;
+        }
+        #controls {
+            margin: 20px;
+            background: #eef2f7;
+            border-radius: 8px;
+            padding: 10px 0;
+            display: inline-block;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 1.1em;
+            margin: 0 5px;
+            border: none;
+            border-radius: 50px;
+            background: #4a90e2;
+            color: white;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.3s;
+        }
+        button:hover {
+            background: #357ab8;
+            transform: scale(1.05);
+        }
+        #difficulty {
+            margin-right: 10px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            font-size: 1em;
+        }
+        label {
+            margin: 0 8px;
+            font-size: 1em;
+        }
+    </style>
+</head>
+<body>
+    <h1>איקס עיגול</h1>
+    <div id="controls" style="direction: rtl;">
+        <button onclick="resetGame()">התחל מחדש</button>
+        <select id="difficulty">
+            <option value="easy">⭐קל</option>
+            <option value="medium" selected>⭐⭐ בינוני</option>
+            <option value="hard">⭐⭐⭐ קשה</option>
+        </select>
+        <label>
+            <input type="radio" name="mode" value="bot"> נגד בוט
+        </label>
+        <label>
+            <input type="radio" name="mode" value="player" checked> שני שחקנים
+        </label>
+    </div>
+    <div id="status"></div>
+    <div id="gameBoard"></div>
+
+    <script>
+        const boardElem = document.getElementById('gameBoard');
+        const statusElem = document.getElementById('status');
+        const difficultyElem = document.getElementById('difficulty');
+        let board, currentPlayer, gameOver, mode, difficulty;
+
+        function initGame() {
+            board = Array(9).fill('');
+            currentPlayer = 'X';
+            gameOver = false;
+            mode = document.querySelector('input[name="mode"]:checked').value;
+            difficulty = difficultyElem.value;
+            renderBoard();
+            statusElem.textContent = `תור של: ${currentPlayer}`;
+        }
+
+        function renderBoard() {
+            boardElem.innerHTML = '';
+            board.forEach((cell, i) => {
+                const cellElem = document.createElement('div');
+                cellElem.className = 'cell';
+                cellElem.textContent = cell;
+                cellElem.onclick = () => handleMove(i);
+                boardElem.appendChild(cellElem);
+            });
+        }
+
+        function handleMove(idx) {
+            if (gameOver || board[idx]) return;
+            board[idx] = currentPlayer;
+            renderBoard();
+            const winner = checkWinner();
+            if (winner) {
+                highlightWinner(winner.line);
+                statusElem.textContent = `המנצח: ${winner.player}`;
+                gameOver = true;
+                return;
+            }
+            if (board.every(cell => cell)) {
+                statusElem.textContent = 'תיקו!';
+                gameOver = true;
+                return;
+            }
+            currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+            statusElem.textContent = `תור של: ${currentPlayer}`;
+            if (mode === 'bot' && currentPlayer === 'O' && !gameOver) {
+                setTimeout(botMove, 400);
+            }
+        }
+
+        function botMove() {
+            let empty = board.map((v, i) => v === '' ? i : null).filter(i => i !== null);
+            if (empty.length === 0) return;
+
+            let move;
+            if (difficulty === 'easy') {
+                // Random move
+                move = empty[Math.floor(Math.random() * empty.length)];
+            } else if (difficulty === 'medium') {
+                // Try to win/block, else random
+                move = findBestMove('O') || findBestMove('X') || empty[Math.floor(Math.random() * empty.length)];
+            } else if (difficulty === 'hard') {
+                // Minimax
+                move = minimax(board, 'O').index;
+            }
+            handleMove(move);
+        }
+
+        function findBestMove(player) {
+            const lines = [
+                [0,1,2],[3,4,5],[6,7,8],
+                [0,3,6],[1,4,7],[2,5,8],
+                [0,4,8],[2,4,6]
+            ];
+            for (let line of lines) {
+                let [a,b,c] = line;
+                let vals = [board[a], board[b], board[c]];
+                if (vals.filter(v => v === player).length === 2 && vals.includes('')) {
+                    return line[vals.indexOf('')];
+                }
+            }
+            return null;
+        }
+
+        function checkWinner() {
+            const lines = [
+                [0,1,2],[3,4,5],[6,7,8],
+                [0,3,6],[1,4,7],[2,5,8],
+                [0,4,8],[2,4,6]
+            ];
+            for (let line of lines) {
+                const [a, b, c] = line;
+                if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+                    return { player: board[a], line };
+                }
+            }
+            return null;
+        }
+
+        function highlightWinner(line) {
+            Array.from(boardElem.children).forEach((cell, i) => {
+                if (line.includes(i)) cell.classList.add('winner');
+            });
+        }
+
+        function resetGame() {
+            initGame();
+        }
+
+        document.querySelectorAll('input[name="mode"]').forEach(radio => {
+            radio.onchange = resetGame;
+        });
+        difficultyElem.onchange = resetGame;
+
+        // Minimax algorithm for hard mode
+        function minimax(newBoard, player) {
+            const availSpots = newBoard.map((v, i) => v === '' ? i : null).filter(i => i !== null);
+
+            const winner = getWinnerForMinimax(newBoard);
+            if (winner === 'O') return {score: 10};
+            if (winner === 'X') return {score: -10};
+            if (availSpots.length === 0) return {score: 0};
+
+            let moves = [];
+            for (let i = 0; i < availSpots.length; i++) {
+                let move = {};
+                move.index = availSpots[i];
+                newBoard[availSpots[i]] = player;
+
+                if (player === 'O') {
+                    let result = minimax(newBoard, 'X');
+                    move.score = result.score;
+                } else {
+                    let result = minimax(newBoard, 'O');
+                    move.score = result.score;
+                }
+
+                newBoard[availSpots[i]] = '';
+                moves.push(move);
+            }
+
+            let bestMove;
+            if (player === 'O') {
+                let bestScore = -Infinity;
+                for (let i = 0; i < moves.length; i++) {
+                    if (moves[i].score > bestScore) {
+                        bestScore = moves[i].score;
+                        bestMove = i;
+                    }
+                }
+            } else {
+                let bestScore = Infinity;
+                for (let i = 0; i < moves.length; i++) {
+                    if (moves[i].score < bestScore) {
+                        bestScore = moves[i].score;
+                        bestMove = i;
+                    }
+                }
+            }
+            return moves[bestMove];
+        }
+
+        function getWinnerForMinimax(b) {
+            const lines = [
+                [0,1,2],[3,4,5],[6,7,8],
+                [0,3,6],[1,4,7],[2,5,8],
+                [0,4,8],[2,4,6]
+            ];
+            for (let line of lines) {
+                const [a, b1, c] = line;
+                if (b[a] && b[a] === b[b1] && b[a] === b[c]) {
+                    return b[a];
+                }
+            }
+            return null;
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
